@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lazada MY 选品结果 · 跟阿清用AI</title>
+  <style>
+    :root { color-scheme: light; --ink:#182d2a; --muted:#60736e; --accent:#176b57; --line:#dce5df; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f3f5f0; color:var(--ink); font:15px/1.65 system-ui,-apple-system,"Microsoft YaHei",sans-serif; }
+    main { max-width:1240px; margin:auto; padding:36px 24px 64px; }
+    header { border-bottom:1px solid var(--line); padding-bottom:24px; }
+    .brand { color:var(--accent); margin:0 0 12px; font-weight:650; }
+    h1 { font-size:clamp(28px,4vw,42px); line-height:1.2; letter-spacing:-1px; margin:0 0 12px; }
+    h2 { font-size:20px; margin:0; }
+    p { margin:8px 0; }
+    .muted { color:var(--muted); }
+    .notice { background:#fff3d6; border:1px solid #ead2a0; border-radius:10px; padding:12px 16px; margin:20px 0; overflow-wrap:anywhere; }
+    .summary { display:flex; flex-wrap:wrap; gap:12px 30px; margin:24px 0 12px; }
+    .summary strong { font-size:28px; margin-right:6px; font-variant-numeric:tabular-nums; }
+    .conditions { display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:12px 0; list-style:none; }
+    .conditions li { border:1px solid var(--line); background:#fff; padding:5px 12px; border-radius:6px; }
+    details { margin:12px 0 24px; }
+    summary { cursor:pointer; color:var(--accent); }
+    .reasons { padding-left:24px; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:24px 0 18px; }
+    input,select,button { font:inherit; border:1px solid #bdcdc4; border-radius:7px; padding:10px 12px; min-height:44px; }
+    input { flex:1; min-width:180px; background:white; }
+    select { background:white; max-width:100%; }
+    button { background:var(--accent); color:white; border-color:var(--accent); cursor:pointer; font-weight:600; }
+    button:hover { background:#11513f; }
+    :focus-visible { outline:3px solid #e6a336; outline-offset:3px; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
+    article { background:white; border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+    .picture { aspect-ratio:4/5; background:#e8ede6; display:grid; place-items:center; color:var(--muted); position:relative; }
+    .picture img { width:100%; height:100%; object-fit:contain; position:absolute; inset:0; }
+    .content { padding:16px; display:flex; flex-direction:column; flex:1; }
+    .title { font-size:15px; line-height:1.5; margin:0 0 10px; overflow-wrap:anywhere; }
+    .price { font-size:24px; font-weight:650; margin:0 0 10px; }
+    dl { margin:0 0 16px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    dt { color:var(--muted); font-size:12px; }
+    dd { margin:0; overflow-wrap:anywhere; }
+    .product-link { display:block; margin-top:auto; text-decoration:none; color:var(--accent); border-top:1px solid var(--line); padding-top:12px; font-weight:600; }
+    .product-link:hover { text-decoration:underline; }
+    .empty { padding:48px 20px; border:1px dashed #b4c6ba; border-radius:12px; text-align:center; }
+    footer { border-top:1px solid var(--line); margin-top:32px; padding-top:16px; color:var(--muted); font-size:13px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media(max-width:1000px) { .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media(max-width:760px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:480px) { main { padding:24px 16px 40px; } .grid { grid-template-columns:minmax(0,1fr); } .toolbar>input,.toolbar>select,.toolbar>button { width:100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">跟阿清用AI</p>
+      <h1>Lazada MY 选品结果</h1>
+      <p id="keyword"></p>
+      <p id="generated" class="muted"></p>
+    </header>
+    <section aria-label="任务结果">
+      <p class="notice" id="notice" role="status"></p>
+      <div class="summary" id="summary"></div>
+      <ul class="conditions" id="conditions" aria-label="实际筛选条件"></ul>
+      <p class="muted">商品来自关键词搜索范围，款式与用途可通过原链接进一步复核。</p>
+      <details id="exclusions">
+        <summary>查看排除原因</summary>
+        <ul class="reasons" id="reasons"></ul>
+        <p class="muted">每件排除商品按首先未满足的条件计数。字段缺失按当前启用条件严格处理。</p>
+      </details>
+    </section>
+    <section aria-label="商品清单">
+      <div class="toolbar">
+        <label class="sr-only" for="search">搜索已返回商品</label>
+        <input type="search" id="search" placeholder="搜索已返回的商品">
+        <label class="sr-only" for="sort">排序</label>
+        <select id="sort">
+          <option value="original">采集顺序</option>
+          <option value="price">价格从低到高</option>
+          <option value="rating">评分从高到低</option>
+        </select>
+        <button id="export" type="button">导出 Excel</button>
+      </div>
+      <p id="visible-count" class="muted" aria-live="polite"></p>
+      <div class="grid" id="products"></div>
+      <p id="empty" class="empty" hidden></p>
+    </section>
+    <footer>数据为采集或导入时的记录，价格与商品状态以原页面为准。页面内置 Excel 导出数据，商品图片加载需要网络连接。</footer>
+  </main>
+  <script type="application/json" id="report-data">__REPORT_JSON__</script>
+  <script type="application/octet-stream" id="workbook-data">__WORKBOOK_BASE64__</script>
+  <script>
+    'use strict';
+    const report = JSON.parse(document.getElementById('report-data').textContent);
+    const params = report.params;
+    const labels = {
+      invalid_product:'商品信息或原链接无效', duplicate:'重复商品',
+      missing_rating:'评分缺失或无效', rating:'评分未达标',
+      missing_sales:'销量缺失或无法精确核验', sales_uncertain:'销量下界无法证明严格超过门槛',
+      sales:'销量未达标', missing_listed_at:'明确的商品上架日期缺失或无效',
+      listed_at:'上架日期不在要求范围', missing_price:'价格缺失或无效', price:'价格不在要求范围'
+    };
+    const statuses = {
+      imported:'已处理导入数据', complete:'已检查到可识别的列表末页',
+      limit_reached:'已达到返回数量上限', budget_reached:'已达到页数预算，搜索范围未穷尽',
+      blocked:'访问受阻', browser_error:'浏览器启动失败', unsupported_page:'页面结构暂未适配',
+      partial:'采集中断，保留已取得的数据'
+    };
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+    document.getElementById('keyword').textContent = '搜索词 · ' + params.keyword;
+    document.getElementById('generated').textContent = '生成时间 ' + report.generated_at;
+    document.getElementById('notice').textContent = [report.data_label,
+      statuses[report.collection.status] || report.collection.status,
+      report.collection.message].filter(Boolean).join(' · ');
+    for (const [label, count] of [['返回商品',report.stats.returned], ['检查记录',report.stats.examined], ['检查列表页',report.collection.pages || 0]]) {
+      const block = element('div');
+      block.append(element('strong',count), document.createTextNode(label));
+      document.getElementById('summary').append(block);
+    }
+    const conditions = ['站点 Lazada 马来西亚', '最多 ' + params.max_results + ' 件'];
+    if (params.min_rating !== null) conditions.push('评分 ≥ ' + params.min_rating);
+    if (params.sales_gt !== null) conditions.push('销量 > ' + params.sales_gt);
+    conditions.push(params.listed_within_months === null ? '上架时间不限' : '最近 ' + params.listed_within_months + ' 个月上架');
+    if (params.min_price !== null) conditions.push('价格 ≥ MYR ' + params.min_price);
+    if (params.max_price !== null) conditions.push('价格 ≤ MYR ' + params.max_price);
+    for (const condition of conditions) document.getElementById('conditions').append(element('li',condition));
+    for (const [reason,count] of Object.entries(report.stats.excluded)) {
+      document.getElementById('reasons').append(element('li',(labels[reason] || reason) + ' · ' + count));
+    }
+    document.getElementById('exclusions').hidden = Object.keys(report.stats.excluded).length === 0;
+    document.getElementById('export').textContent = '导出全部 ' + report.products.length + ' 件（Excel）';
+    function render() {
+      const query = document.getElementById('search').value.trim().toLocaleLowerCase();
+      const products = report.products.filter(product => product.title.toLocaleLowerCase().includes(query));
+      const sort = document.getElementById('sort').value;
+      if (sort !== 'original') products.sort((a,b) => {
+        if (a[sort] === null) return b[sort] === null ? 0 : 1;
+        if (b[sort] === null) return -1;
+        return sort === 'price' ? a.price-b.price : b.rating-a.rating;
+      });
+      const grid = document.getElementById('products');
+      grid.replaceChildren();
+      for (const product of products) {
+        const card = element('article');
+        const picture = element('div','暂无图片','picture');
+        if (product.image_url) {
+          const image = element('img');
+          image.src = product.image_url;
+          image.alt = product.title;
+          image.loading = 'lazy';
+          image.referrerPolicy = 'no-referrer';
+          image.addEventListener('error',() => { image.remove(); picture.textContent = '图片暂不可用'; });
+          picture.replaceChildren(image);
+        }
+        const content = element('div',undefined,'content');
+        content.append(element('h2',product.title,'title'));
+        content.append(element('p',product.price === null ? '价格未取得' : 'MYR ' + product.price.toFixed(2),'price'));
+        const attributes = element('dl');
+        for (const [label,value] of [['评分',product.rating ?? '未取得'], ['销量',product.sales.raw || '未取得'],
+          ['销量口径',product.sales.period], ['上架日期',product.listed_at || '未取得']]) {
+          const pair = element('div');
+          pair.append(element('dt',label),element('dd',value));
+          attributes.append(pair);
+        }
+        content.append(attributes);
+        const linkText = report.data_kind === 'sample' ? '测试链接（虚构商品）' : '查看原商品 ↗';
+        const link = element('a',linkText,'product-link');
+        link.href = product.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        content.append(link);
+        card.append(picture,content);
+        grid.append(card);
+      }
+      document.getElementById('visible-count').textContent = '当前显示 ' + products.length + ' / ' + report.products.length + ' 件';
+      const empty = document.getElementById('empty');
+      empty.hidden = products.length > 0;
+      empty.textContent = report.products.length ? '当前搜索没有匹配商品。' : '本次没有可核验且满足全部条件的商品，请查看任务说明和排除原因。';
+    }
+    document.getElementById('search').addEventListener('input',render);
+    document.getElementById('sort').addEventListener('change',render);
+    document.getElementById('export').addEventListener('click',() => {
+      const bytes = Uint8Array.from(atob(document.getElementById('workbook-data').textContent.trim()), char => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      const link = element('a');
+      link.href = url;
+      link.download = 'lazada-my-products.xlsx';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    render();
+  </script>
+</body>
+</html>
